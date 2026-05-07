@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FlowSpace - 沉浸式写作空间</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --primary-color: rgba(255, 255, 255, 0.92);
+            --secondary-color: rgba(255, 255, 255, 0.6);
+        }
+        body {
+            font-family: 'Noto Serif SC', serif;
+            overflow: hidden;
+            height: 100vh;
+            color: var(--primary-color);
+            background: #1a1a2e;
+        }
+        .background-container {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1;
+        }
+        .background-image {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-size: cover; background-position: center;
+        }
+        .background-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(180deg, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0.5) 50%, rgba(0,0,0,0.6) 100%);
+        }
+        .effects-canvas {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+        }
+        .top-effects {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 8px; z-index: 50;
+        }
+        .effect-btn {
+            display: flex; align-items: center; gap: 6px;
+            padding: 10px 20px;
+            background: rgba(10, 10, 20, 0.6);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 24px; color: var(--secondary-color);
+            font-size: 14px; cursor: pointer; transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+        }
+        .effect-btn svg { width: 18px; height: 18px; }
+        .effect-btn:hover, .effect-btn.active {
+            background: rgba(100, 149, 237, 0.2);
+            color: var(--primary-color);
+            border-color: rgba(100, 149, 237, 0.4);
+        }
+        .left-controls {
+            position: fixed; top: 50%; left: 20px; transform: translateY(-50%);
+            display: flex; flex-direction: column; gap: 12px; z-index: 50;
+        }
+        .control-btn {
+            width: 48px; height: 48px;
+            display: flex; align-items: center; justify-content: center;
+            background: rgba(10, 10, 20, 0.6);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 14px; color: var(--secondary-color);
+            cursor: pointer; transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+        }
+        .control-btn svg { width: 22px; height: 22px; }
+        .control-btn:hover {
+            background: rgba(255,255,255,0.1);
+            color: var(--primary-color);
+        }
+        .main-content {
+            position: relative; width: 100%; height: 100%;
+            display: flex; justify-content: center; align-items: center;
+            padding: 100px 30px 60px;
+        }
+        .editor-container {
+            width: 100%; max-width: 900px; height: 100%;
+            display: flex; flex-direction: column;
+        }
+        .editor {
+            flex: 1; width: 100%; padding: 40px;
+            background: rgba(10, 10, 20, 0.75);
+            border: 1px solid rgba(255,255,255,0.15); border-radius: 20px;
+            color: var(--primary-color); font-family: 'Noto Serif SC', serif;
+            font-size: 18px; line-height: 1.8; resize: none; outline: none;
+            transition: all 0.3s ease;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            backdrop-filter: blur(20px);
+            min-height: 400px;
+        }
+        .editor:hover {
+            background: rgba(10, 10, 20, 0.8);
+        }
+        .editor:focus {
+            background: rgba(10, 10, 20, 0.85);
+            border-color: rgba(100, 149, 237, 0.3);
+        }
+        .editor::placeholder { color: rgba(255,255,255,0.3); }
+        .editor-footer {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 16px 0 0;
+        }
+        .word-count { font-size: 13px; color: rgba(255,255,255,0.4); }
+        .pomodoro-container {
+            display: flex; flex-direction: column; align-items: center;
+            padding-top: 20px;
+        }
+        .pomodoro-ring {
+            width: 60px; height: 60px;
+            border-radius: 50%;
+            background: rgba(10, 10, 20, 0.5);
+            border: 1px solid rgba(255,255,255,0.08);
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            cursor: pointer;
+            transition: all 0.4s ease;
+            position: relative;
+            overflow: hidden;
+            backdrop-filter: blur(15px);
+        }
+        .pomodoro-ring::before {
+            content: '';
+            position: absolute; top: 50%; left: 50%;
+            width: 0; height: 0;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255,99,71,0.3) 0%, transparent 70%);
+            transform: translate(-50%, -50%);
+            opacity: 0;
+            transition: all 0.4s ease;
+        }
+        .pomodoro-ring.focus::before {
+            background: radial-gradient(circle, rgba(255,99,71,0.3) 0%, transparent 70%);
+        }
+        .pomodoro-ring.short-break::before {
+            background: radial-gradient(circle, rgba(149,225,211,0.3) 0%, transparent 70%);
+        }
+        .pomodoro-ring.break::before {
+            background: radial-gradient(circle, rgba(78,205,196,0.3) 0%, transparent 70%);
+        }
+        .pomodoro-ring.running::before {
+            opacity: 1;
+            animation: pulseGlow 2.5s ease-in-out infinite;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { 
+                width: 0; 
+                height: 0; 
+                opacity: 0.3;
+            }
+            50% { 
+                width: 200%; 
+                height: 200%; 
+                opacity: 0.15;
+            }
+        }
+        .pomodoro-ring:hover {
+            background: rgba(10, 10, 20, 0.6);
+            border-color: rgba(255,255,255,0.15);
+        }
+        .pomodoro-ring:hover .pomodoro-time {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .pomodoro-ring:hover .pomodoro-icon {
+            opacity: 0;
+            transform: translateY(-5px);
+        }
+        .pomodoro-icon {
+            width: 18px; height: 18px;
+            opacity: 0.5;
+            transition: all 0.3s ease;
+        }
+        .pomodoro-ring.running .pomodoro-icon {
+            opacity: 0.7;
+        }
+        .pomodoro-time {
+            position: absolute;
+            font-size: 11px;
+            font-weight: 500;
+            color: rgba(255,255,255,0.8);
+            opacity: 0;
+            transform: translateY(5px);
+            transition: all 0.3s ease;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            letter-spacing: 0.5px;
+        }
+        .pomodoro-status {
+            font-size: 10px;
+            color: rgba(255,255,255,0.4);
+            margin-top: 10px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            transition: opacity 0.3s ease;
+        }
+        .pomodoro-ring:hover + .pomodoro-status {
+            opacity: 0.6;
+        }
+        .settings-panel {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 100; opacity: 0; visibility: hidden;
+            transition: all 0.3s ease;
+        }
+        .settings-panel.open { opacity: 1; visibility: visible; }
+        .panel-mask { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); }
+        .panel-content {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 90%; max-width: 500px; padding: 28px;
+            background: rgba(15, 15, 28, 0.98);
+            border: 1px solid rgba(255,255,255,0.1); border-radius: 20px;
+            max-height: 85vh; overflow-y: auto;
+            backdrop-filter: blur(20px);
+        }
+        .panel-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 24px; padding-bottom: 16px;
+            border-bottom: 1px solid rgba(255,255,255,0.08);
+        }
+        .panel-header h2 { font-size: 20px; color: var(--primary-color); font-weight: 500; }
+        .close-btn {
+            width: 36px; height: 36px;
+            display: flex; align-items: center; justify-content: center;
+            background: rgba(255,255,255,0.05); border: none; border-radius: 50%;
+            color: var(--secondary-color); cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .close-btn:hover {
+            background: rgba(255,255,255,0.1);
+            color: var(--primary-color);
+        }
+        .panel-section { margin-bottom: 28px; }
+        .panel-section h3 {
+            font-size: 14px; color: var(--secondary-color);
+            margin-bottom: 14px; font-weight: 400;
+        }
+        .theme-selector {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
+        }
+        .theme-card {
+            display: flex; flex-direction: column; align-items: center; gap: 10px;
+            padding: 10px;
+            background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 14px; cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .theme-card img {
+            width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px;
+        }
+        .theme-card span { font-size: 13px; color: var(--secondary-color); }
+        .theme-card.active {
+            background: rgba(100,149,237,0.15);
+            border-color: rgba(100,149,237,0.4);
+        }
+        .theme-card:hover {
+            border-color: rgba(255,255,255,0.2);
+        }
+        .effect-params {
+            display: flex; flex-direction: column; gap: 16px;
+        }
+        .param-row {
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .param-row label { font-size: 13px; color: rgba(255,255,255,0.7); }
+        .param-row input[type="range"] {
+            width: 200px; height: 4px;
+            background: rgba(255,255,255,0.1); border-radius: 2px;
+            appearance: none; cursor: pointer;
+        }
+        .param-row input[type="range"]::-webkit-slider-thumb {
+            appearance: none; width: 14px; height: 14px;
+            background: rgba(100,149,237,0.8); border-radius: 50%;
+        }
+        .sound-selector {
+            display: flex; flex-wrap: wrap; gap: 10px;
+        }
+        .sound-btn {
+            padding: 8px 16px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08); border-radius: 10px;
+            color: var(--secondary-color); font-size: 13px; cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .sound-btn.active {
+            background: rgba(100,149,237,0.15);
+            color: var(--primary-color);
+            border-color: rgba(100,149,237,0.4);
+        }
+        .sound-btn:hover {
+            border-color: rgba(255,255,255,0.2);
+        }
+        .volume-control {
+            display: flex; align-items: center; gap: 14px;
+            margin-top: 16px;
+        }
+        .volume-control svg {
+            width: 18px; height: 18px; color: rgba(255,255,255,0.5);
+        }
+        .volume-control input[type="range"] {
+            flex: 1; height: 4px;
+            background: rgba(255,255,255,0.1); border-radius: 2px;
+            appearance: none; cursor: pointer;
+        }
+        .volume-control input[type="range"]::-webkit-slider-thumb {
+            appearance: none; width: 14px; height: 14px;
+            background: rgba(100,149,237,0.8); border-radius: 50%;
+        }
+        .volume-value {
+            font-size: 13px; color: rgba(255,255,255,0.5);
+            width: 40px; text-align: right;
+        }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="background-container">
+        <div class="background-image" id="backgroundImage"></div>
+        <div class="background-overlay"></div>
+        <canvas class="effects-canvas" id="effectsCanvas"></canvas>
+    </div>
+
+    <div class="top-effects" id="topEffects">
+        <button class="effect-btn active" data-effect="rain">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/>
+                <path d="M16 14v6"/> <path d="M8 14v6"/> <path d="M12 16v6"/>
+            </svg>
+            <span>雨滴</span>
+        </button>
+        <button class="effect-btn" data-effect="snow">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"/>
+                <path d="M11 16l1-1 1 1"/> <path d="M8 16l1-1 1 1"/>
+                <path d="M13 12l1-1 1 1"/> <path d="M16 16l1-1 1 1"/>
+            </svg>
+            <span>雪花</span>
+        </button>
+        <button class="effect-btn" data-effect="aurora">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/>
+                <path d="M16 10s-1.5-2-4-2-4 2-4 2"/>
+                <path d="M12 12s2 1.5 2 4 1.5 2 2 2"/>
+            </svg>
+            <span>极光</span>
+        </button>
+        <button class="effect-btn" data-effect="fire">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M12 12c2-2 2.5-3 2.5-5.5 0-2-1.5-3.5-3.5-3.5S8 4.5 8 6.5c0 2.5.5 3.5 2.5 5.5"/>
+                <path d="M5 12c1.5-2 2-3 2-5.5 0-1.5-.5-2.5-1.5-2.5S4 5 4 6.5c0 2.5.5 3.5 2 5.5"/>
+                <path d="M19 12c-1.5-2-2-3-2-5.5 0-1.5.5-2.5 1.5-2.5s1.5 1 1.5 2.5c0 2.5-.5 3.5-2 5.5"/>
+            </svg>
+            <span>篝火</span>
+        </button>
+        <button class="effect-btn" data-effect="none">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <circle cx="12" cy="12" r="3"/>
+            </svg>
+            <span>关闭</span>
+        </button>
+    </div>
+
+    <div class="left-controls" id="leftControls">
+        <div class="control-btn settings-btn" id="settingsBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="editor-container">
+            <textarea id="editor" class="editor" placeholder="在这里开始书写你的思绪...&#10;&#10;让文字流淌，让心灵沉静..." spellcheck="false"></textarea>
+            <div class="editor-footer">
+                <span class="word-count"><span id="wordCount">0</span> 字</span>
+            </div>
+            <div class="pomodoro-container">
+                <div class="pomodoro-ring focus" id="pomodoroRing">
+                    <svg class="pomodoro-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <circle cx="12" cy="12" r="10"/>
+                        <polygon points="12 6 12 12 16 14"/>
+                    </svg>
+                    <span class="pomodoro-time" id="pomodoroTime">25:00</span>
+                    <span class="pomodoro-status" id="pomodoroStatus">专注</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="settings-panel" id="settingsPanel">
+        <div class="panel-mask" id="panelMask"></div>
+        <div class="panel-content">
+            <div class="panel-header">
+                <h2>设置</h2>
+                <button class="close-btn" id="closePanel">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="panel-section">
+                <h3>背景主题</h3>
+                <div class="theme-selector">
+                    <button class="theme-card active" data-theme="window">
+                        <img src="https://images.unsplash.com/photo-1500964757637-c85e8a162699?w=200&q=80" alt="车窗">
+                        <span>车窗</span>
+                    </button>
+                    <button class="theme-card" data-theme="forest">
+                        <img src="https://images.unsplash.com/photo-1448375240586-882707db888b?w=200&q=80" alt="森林">
+                        <span>森林</span>
+                    </button>
+                    <button class="theme-card" data-theme="fireplace">
+                        <img src="https://images.unsplash.com/photo-1507842217343-583bb7270b66?w=200&q=80" alt="壁炉">
+                        <span>壁炉</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h3>效果参数</h3>
+                <div class="effect-params">
+                    <div class="param-row">
+                        <label>雨滴强度</label>
+                        <input type="range" id="rainIntensity" min="10" max="100" value="50">
+                    </div>
+                    <div class="param-row">
+                        <label>雨滴速度</label>
+                        <input type="range" id="rainSpeed" min="1" max="10" value="6">
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h3>白噪音</h3>
+                <div class="sound-selector">
+                    <button class="sound-btn" data-sound="rain">雨声</button>
+                    <button class="sound-btn" data-sound="fire">篝火</button>
+                    <button class="sound-btn" data-sound="birds">鸟鸣</button>
+                    <button class="sound-btn" data-sound="waves">海浪</button>
+                    <button class="sound-btn" data-sound="wind">风声</button>
+                    <button class="sound-btn" data-sound="none">关闭</button>
+                </div>
+                <div class="volume-control">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+                    </svg>
+                    <input type="range" id="volume" min="0" max="100" value="30">
+                    <span class="volume-value">30%</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class FlowSpace {
+            constructor() {
+                this.backgroundImages = {
+                    'window': 'https://images.unsplash.com/photo-1500964757637-c85e8a162699?w=1920&q=80',
+                    'forest': 'https://images.unsplash.com/photo-1448375240586-882707db888b?w=1920&q=80',
+                    'fireplace': 'https://images.unsplash.com/photo-1507842217343-583bb7270b66?w=1920&q=80'
+                };
+                this.currentEffect = 'rain';
+                this.rainIntensity = 50;
+                this.rainSpeed = 6;
+                this.currentSound = null;
+                this.volume = 0.3;
+                this.drops = [];
+                this.snowflakes = [];
+                this.auroraParticles = [];
+                this.fireParticles = [];
+                this.audioContext = null;
+                this.noiseNode = null;
+                
+                // 番茄钟相关
+                this.pomodoroMinutes = 25;
+                this.shortBreakMinutes = 5;
+                this.longBreakMinutes = 15;
+                this.pomodoroTimeLeft = this.pomodoroMinutes * 60;
+                this.pomodoroMode = 'focus';
+                this.pomodoroRunning = false;
+                this.pomodoroInterval = null;
+                this.pomodoroCount = 0;
+                
+                this.init();
+            }
+
+            init() {
+                this.setupElements();
+                this.setupCanvas();
+                this.setupEventListeners();
+                this.loadBackground('window');
+                this.initEffect();
+                this.startEffectLoop();
+                this.updatePomodoroTime();
+            }
+
+            setupElements() {
+                this.backgroundImage = document.getElementById('backgroundImage');
+                this.editor = document.getElementById('editor');
+                this.wordCount = document.getElementById('wordCount');
+                this.settingsBtn = document.getElementById('settingsBtn');
+                this.settingsPanel = document.getElementById('settingsPanel');
+                this.closePanel = document.getElementById('closePanel');
+                this.panelMask = document.getElementById('panelMask');
+                this.effectBtns = document.querySelectorAll('.effect-btn');
+                this.themeCards = document.querySelectorAll('.theme-card');
+                this.rainIntensitySlider = document.getElementById('rainIntensity');
+                this.rainSpeedSlider = document.getElementById('rainSpeed');
+                this.volumeSlider = document.getElementById('volume');
+                this.soundBtns = document.querySelectorAll('.sound-btn');
+                
+                // 番茄钟元素
+                this.pomodoroRing = document.getElementById('pomodoroRing');
+                this.pomodoroStatus = document.getElementById('pomodoroStatus');
+                this.pomodoroTime = document.getElementById('pomodoroTime');
+            }
+
+            setupCanvas() {
+                this.canvas = document.getElementById('effectsCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.resizeCanvas();
+                window.addEventListener('resize', () => this.resizeCanvas());
+            }
+
+            resizeCanvas() {
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+                this.initEffect();
+            }
+
+            setupEventListeners() {
+                // 编辑器字数统计
+                this.editor.addEventListener('input', () => {
+                    const count = this.editor.value.replace(/\s/g, '').length;
+                    this.wordCount.textContent = count;
+                });
+
+                // 效果切换
+                this.effectBtns.forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        this.effectBtns.forEach(b => b.classList.remove('active'));
+                        btn.classList.add('active');
+                        this.currentEffect = btn.dataset.effect;
+                        this.initEffect();
+                        this.toggleWebGLRain(this.currentEffect === 'rain');
+                    });
+                });
+
+                // 主题切换
+                this.themeCards.forEach(card => {
+                    card.addEventListener('click', () => {
+                        this.themeCards.forEach(c => c.classList.remove('active'));
+                        card.classList.add('active');
+                        this.loadBackground(card.dataset.theme);
+                        if (this.webglRenderer) {
+                            setTimeout(() => this.webglRenderer.updateTexture(), 100);
+                        }
+                    });
+                });
+
+                // 设置面板
+                this.settingsBtn.addEventListener('click', () => this.settingsPanel.classList.add('open'));
+                this.closePanel.addEventListener('click', () => this.settingsPanel.classList.remove('open'));
+                this.panelMask.addEventListener('click', () => this.settingsPanel.classList.remove('open'));
+
+                // 雨滴强度
+                this.rainIntensitySlider.addEventListener('input', (e) => {
+                    this.rainIntensity = parseInt(e.target.value);
+                    this.initEffect();
+                });
+
+                // 雨滴速度
+                this.rainSpeedSlider.addEventListener('input', (e) => {
+                    this.rainSpeed = parseInt(e.target.value);
+                });
+
+                // 音量控制
+                this.volumeSlider.addEventListener('input', (e) => {
+                    this.volume = parseInt(e.target.value) / 100;
+                    e.target.nextElementSibling.textContent = `${parseInt(e.target.value)}%`;
+                    if (this.noiseNode) {
+                        this.noiseNode.gain.value = this.volume;
+                    }
+                });
+
+                // 白噪音切换
+                this.soundBtns.forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        this.soundBtns.forEach(b => b.classList.remove('active'));
+                        btn.classList.add('active');
+                        this.playSound(btn.dataset.sound);
+                    });
+                });
+
+                // 番茄钟点击
+                this.pomodoroRing.addEventListener('click', () => this.togglePomodoro());
+            }
+
+            loadBackground(theme) {
+                this.backgroundImage.style.backgroundImage = `url(${this.backgroundImages[theme]})`;
+            }
+
+            initEffect() {
+                this.drops = [];
+                this.snowflakes = [];
+                this.auroraParticles = [];
+                this.fireParticles = [];
+                
+                if (this.currentEffect === 'rain') {
+                    const count = Math.floor(this.rainIntensity * 1.2);
+                    for (let i = 0; i < count; i++) {
+                        this.drops.push({
+                            x: Math.random() * this.canvas.width,
+                            y: Math.random() * this.canvas.height,
+                            length: Math.random() * 25 + 15,
+                            speed: Math.random() * (this.rainSpeed * 0.8) + this.rainSpeed * 0.6,
+                            opacity: Math.random() * 0.15 + 0.05
+                        });
+                    }
+                } else if (this.currentEffect === 'snow') {
+                    const count = Math.floor(this.rainIntensity * 0.6);
+                    for (let i = 0; i < count; i++) {
+                        this.snowflakes.push({
+                            x: Math.random() * this.canvas.width,
+                            y: Math.random() * this.canvas.height,
+                            size: Math.random() * 3 + 1.5,
+                            speed: Math.random() * 1.5 + 0.3,
+                            opacity: Math.random() * 0.4 + 0.2,
+                            drift: Math.random() * 2 - 1
+                        });
+                    }
+                } else if (this.currentEffect === 'aurora') {
+                    for (let i = 0; i < 8; i++) {
+                        this.auroraParticles.push({
+                            x: Math.random() * this.canvas.width,
+                            y: Math.random() * this.canvas.height * 0.6,
+                            width: Math.random() * 300 + 200,
+                            height: Math.random() * 100 + 50,
+                            speed: Math.random() * 0.3 + 0.1,
+                            hue: Math.random() * 60 + 140,
+                            opacity: Math.random() * 0.15 + 0.05
+                        });
+                    }
+                } else if (this.currentEffect === 'fire') {
+                    for (let i = 0; i < 50; i++) {
+                        this.fireParticles.push({
+                            x: this.canvas.width / 2 + (Math.random() - 0.5) * 100,
+                            y: this.canvas.height * 0.8 + Math.random() * 50,
+                            size: Math.random() * 8 + 2,
+                            speed: Math.random() * 3 + 1,
+                            opacity: Math.random() * 0.6 + 0.2,
+                            hue: Math.random() * 30 + 10
+                        });
+                    }
+                }
+            }
+
+            startEffectLoop() {
+                const animate = () => {
+                    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                    
+                    switch(this.currentEffect) {
+                        case 'rain': this.drawRain(); break;
+                        case 'snow': this.drawSnow(); break;
+                        case 'aurora': this.drawAurora(); break;
+                        case 'fire': this.drawFire(); break;
+                    }
+                    
+                    requestAnimationFrame(animate);
+                };
+                animate();
+            }
+
+            drawRain() {
+                this.drops.forEach(drop => {
+                    const gradient = this.ctx.createLinearGradient(
+                        drop.x, drop.y,
+                        drop.x + 1, drop.y + drop.length
+                    );
+                    gradient.addColorStop(0, `rgba(200, 220, 255, ${drop.opacity})`);
+                    gradient.addColorStop(1, `rgba(200, 220, 255, 0)`);
+                    
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(drop.x, drop.y);
+                    this.ctx.lineTo(drop.x + 1, drop.y + drop.length);
+                    this.ctx.strokeStyle = gradient;
+                    this.ctx.lineWidth = 1.2;
+                    this.ctx.stroke();
+                    
+                    drop.y += drop.speed;
+                    if (drop.y > this.canvas.height) {
+                        drop.y = -drop.length;
+                        drop.x = Math.random() * this.canvas.width;
+                    }
+                });
+            }
+
+            drawSnow() {
+                this.snowflakes.forEach(flake => {
+                    this.ctx.beginPath();
+                    this.ctx.arc(flake.x, flake.y, flake.size, 0, Math.PI * 2);
+                    this.ctx.fillStyle = `rgba(255, 255, 255, ${flake.opacity})`;
+                    this.ctx.fill();
+                    
+                    flake.y += flake.speed;
+                    flake.x += flake.drift * 0.3;
+                    flake.drift += (Math.random() - 0.5) * 0.08;
+                    flake.drift = Math.max(-2, Math.min(2, flake.drift));
+                    
+                    if (flake.y > this.canvas.height) {
+                        flake.y = -flake.size;
+                        flake.x = Math.random() * this.canvas.width;
+                    }
+                    if (flake.x < 0) flake.x = this.canvas.width;
+                    if (flake.x > this.canvas.width) flake.x = 0;
+                });
+            }
+
+            drawAurora() {
+                this.auroraParticles.forEach(particle => {
+                    const gradient = this.ctx.createRadialGradient(
+                        particle.x, particle.y, 0,
+                        particle.x, particle.y, particle.width / 2
+                    );
+                    gradient.addColorStop(0, `hsla(${particle.hue}, 70%, 60%, ${particle.opacity})`);
+                    gradient.addColorStop(1, `hsla(${particle.hue}, 70%, 60%, 0)`);
+                    
+                    this.ctx.beginPath();
+                    this.ctx.ellipse(particle.x, particle.y, particle.width / 2, particle.height / 2, 0, 0, Math.PI * 2);
+                    this.ctx.fillStyle = gradient;
+                    this.ctx.fill();
+                    
+                    particle.x += particle.speed;
+                    particle.hue += 0.2;
+                    if (particle.x > this.canvas.width + particle.width) {
+                        particle.x = -particle.width;
+                    }
+                });
+            }
+
+            drawFire() {
+                this.fireParticles.forEach((particle, index) => {
+                    const gradient = this.ctx.createRadialGradient(
+                        particle.x, particle.y, 0,
+                        particle.x, particle.y, particle.size
+                    );
+                    gradient.addColorStop(0, `hsla(${particle.hue}, 100%, 70%, ${particle.opacity})`);
+                    gradient.addColorStop(0.5, `hsla(${particle.hue + 20}, 100%, 50%, ${particle.opacity * 0.5})`);
+                    gradient.addColorStop(1, `hsla(${particle.hue + 40}, 100%, 30%, 0)`);
+                    
+                    this.ctx.beginPath();
+                    this.ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+                    this.ctx.fillStyle = gradient;
+                    this.ctx.fill();
+                    
+                    particle.y -= particle.speed;
+                    particle.x += (Math.random() - 0.5) * 2;
+                    particle.size *= 0.98;
+                    particle.opacity *= 0.97;
+                    
+                    if (particle.opacity < 0.05 || particle.y < this.canvas.height * 0.4) {
+                        this.fireParticles[index] = {
+                            x: this.canvas.width / 2 + (Math.random() - 0.5) * 80,
+                            y: this.canvas.height * 0.85 + Math.random() * 30,
+                            size: Math.random() * 6 + 2,
+                            speed: Math.random() * 2.5 + 0.5,
+                            opacity: Math.random() * 0.5 + 0.3,
+                            hue: Math.random() * 25 + 15
+                        };
+                    }
+                });
+            }
+
+            playSound(soundType) {
+                if (this.currentSound === soundType) return;
+                this.currentSound = soundType;
+
+                if (soundType === 'none') {
+                    if (this.noiseNode) {
+                        this.noiseNode.disconnect();
+                        this.noiseNode = null;
+                    }
+                    return;
+                }
+
+                if (!this.audioContext) {
+                    this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                }
+
+                const bufferSize = 2 * this.audioContext.sampleRate;
+                const noiseBuffer = this.audioContext.createBuffer(1, bufferSize, this.audioContext.sampleRate);
+                const output = noiseBuffer.getChannelData(0);
+                
+                for (let i = 0; i < bufferSize; i++) {
+                    output[i] = Math.random() * 2 - 1;
+                }
+
+                const whiteNoise = this.audioContext.createBufferSource();
+                whiteNoise.buffer = noiseBuffer;
+                whiteNoise.loop = true;
+
+                const gainNode = this.audioContext.createGain();
+                gainNode.gain.value = this.volume;
+
+                const filter = this.audioContext.createBiquadFilter();
+                switch(soundType) {
+                    case 'rain':
+                        filter.type = 'lowpass';
+                        filter.frequency.value = 1200;
+                        break;
+                    case 'fire':
+                        filter.type = 'lowpass';
+                        filter.frequency.value = 400;
+                        break;
+                    case 'birds':
+                        filter.type = 'bandpass';
+                        filter.frequency.value = 4000;
+                        filter.Q.value = 1.5;
+                        break;
+                    case 'waves':
+                        filter.type = 'lowpass';
+                        filter.frequency.value = 600;
+                        break;
+                    case 'wind':
+                        filter.type = 'bandpass';
+                        filter.frequency.value = 200;
+                        filter.Q.value = 0.5;
+                        break;
+                }
+
+                whiteNoise.connect(filter);
+                filter.connect(gainNode);
+                gainNode.connect(this.audioContext.destination);
+
+                whiteNoise.start();
+
+                this.noiseNode = gainNode;
+                this.whiteNoiseSource = whiteNoise;
+            }
+
+            togglePomodoro() {
+                if (this.pomodoroRunning) {
+                    this.stopPomodoro();
+                } else {
+                    this.startPomodoro();
+                }
+            }
+
+            startPomodoro() {
+                this.pomodoroRunning = true;
+                this.pomodoroRing.classList.add('running');
+                this.updatePomodoroTime();
+                this.pomodoroInterval = setInterval(() => {
+                    this.pomodoroTimeLeft--;
+                    this.updatePomodoroTime();
+                    
+                    if (this.pomodoroTimeLeft <= 0) {
+                        this.nextPomodoroPhase();
+                    }
+                }, 1000);
+            }
+
+            updatePomodoroTime() {
+                const minutes = Math.floor(this.pomodoroTimeLeft / 60);
+                const seconds = this.pomodoroTimeLeft % 60;
+                this.pomodoroTime.textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+            }
+
+            stopPomodoro() {
+                this.pomodoroRunning = false;
+                this.pomodoroRing.classList.remove('running');
+                if (this.pomodoroInterval) {
+                    clearInterval(this.pomodoroInterval);
+                    this.pomodoroInterval = null;
+                }
+            }
+
+            nextPomodoroPhase() {
+                if (this.pomodoroMode === 'focus') {
+                    this.pomodoroCount++;
+                    if (this.pomodoroCount >= 4) {
+                        this.pomodoroMode = 'long-break';
+                        this.pomodoroTimeLeft = this.longBreakMinutes * 60;
+                        this.pomodoroCount = 0;
+                    } else {
+                        this.pomodoroMode = 'short-break';
+                        this.pomodoroTimeLeft = this.shortBreakMinutes * 60;
+                    }
+                } else {
+                    this.pomodoroMode = 'focus';
+                    this.pomodoroTimeLeft = this.pomodoroMinutes * 60;
+                }
+                
+                this.updatePomodoroDisplay();
+                this.updatePomodoroTime();
+                
+                // 播放提示音
+                if (this.audioContext) {
+                    const oscillator = this.audioContext.createOscillator();
+                    const gainNode = this.audioContext.createGain();
+                    oscillator.connect(gainNode);
+                    gainNode.connect(this.audioContext.destination);
+                    oscillator.frequency.value = 800;
+                    oscillator.type = 'sine';
+                    gainNode.gain.setValueAtTime(0.3, this.audioContext.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + 0.5);
+                    oscillator.start(this.audioContext.currentTime);
+                    oscillator.stop(this.audioContext.currentTime + 0.5);
+                }
+            }
+
+            updatePomodoroDisplay() {
+                this.pomodoroRing.classList.remove('focus', 'short-break', 'break');
+                
+                let label;
+                switch (this.pomodoroMode) {
+                    case 'focus':
+                        this.pomodoroRing.classList.add('focus');
+                        label = '专注';
+                        break;
+                    case 'short-break':
+                        this.pomodoroRing.classList.add('short-break');
+                        label = '休息';
+                        break;
+                    case 'long-break':
+                        this.pomodoroRing.classList.add('break');
+                        label = '长休息';
+                        break;
+                }
+                
+                this.pomodoroStatus.textContent = label;
+            }
+
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            new FlowSpace();
+        });
+    </script>
+</body>
+</html>
